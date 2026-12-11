@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>口红上嘴预览</title>
+<meta name="description" content="上传或拍一张正脸照片，识别唇色后按口红颜色、质地和覆盖力预览上嘴效果。照片只在本机处理。">
+<style>
+/* 基线：Chrome / WebView 61。不使用 inset、aspect-ratio、clamp/min/max、flex gap、:focus-visible；env() 只在 @supports 内增强 */
+:root{--bg:#fffafa;--ink:#22090f;--rouge:#7a1230;--blush:#f8e5e8;--line:#ecc9cf;--muted:#7d5560;--gold:#d99a2b;--card:#fff;--msg:#7a1230}
+@media (prefers-color-scheme:dark){:root{--bg:#160a0e;--ink:#f7e9ec;--blush:#2a1218;--line:#4a2530;--muted:#c9a3ad;--card:#1e0e13;--msg:#ff9fb3}}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;overflow-x:hidden;word-wrap:break-word}
+.band{padding:24px 16px}
+@media (min-width:600px){.band{padding:36px 5vw}}
+@media (min-width:1100px){.band{padding:48px 5vw}}
+header{background:var(--rouge);color:#fff}
+header.band{padding-top:calc(var(--top,0px) + 20px)}
+@supports (padding:env(safe-area-inset-top)){header.band{padding-top:calc(var(--top,var(--safe-area-inset-top,env(safe-area-inset-top,0px))) + 20px)}}
+header h1{margin:0;font-size:32px;line-height:1.1;font-weight:800}
+@media (min-width:600px){header h1{font-size:42px}}
+header p{margin:10px 0 0;max-width:40em;opacity:.88}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-gap:28px;max-width:1240px;margin:0 auto;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr);grid-gap:20px}}
+.stage{background:var(--blush);border-radius:18px;padding:12px}
+@media (min-width:861px){.stage{position:-webkit-sticky;position:sticky;top:12px}}
+#cv{display:block;width:100%;height:auto;border-radius:12px;touch-action:none;cursor:crosshair;background:rgba(0,0,0,.06)}
+.empty{display:grid;justify-items:center;align-items:center;text-align:center;grid-gap:14px;padding:48px 16px;color:var(--muted)}
+.empty svg{width:70%;max-width:260px}
+.bar,.row{display:flex;flex-wrap:wrap;align-items:center}
+.bar{margin-top:12px}
+.bar>*,.row>*{margin:0 8px 8px 0}
+.btn{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px/1 inherit;cursor:pointer;display:inline-flex;align-items:center}
+.btn input{margin-left:6px}
+.btn.pri{background:var(--rouge);color:#fff;border-color:transparent}
+.btn[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
+.btn:focus,.sw:focus,input:focus{outline:3px solid var(--gold);outline-offset:2px}
+.btn:active{opacity:.75}
+.btn:disabled{opacity:.45;cursor:default}
+#peek,#zPeek{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+section.step{border-top:1px solid var(--line);padding:18px 0}
+section.step:first-child{border-top:0;padding-top:0}
+h2{font-size:20px;margin:0 0 10px;line-height:1.2}
+.hint{color:var(--muted);font-size:14px;margin:6px 0 10px}
+label.rng{display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;grid-gap:10px;align-items:center;font-size:14px;margin:10px 0}
+input[type=range]{width:100%;height:28px;accent-color:var(--rouge)}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));grid-gap:10px;margin-top:10px}
+.chip{display:flex;align-items:center;background:var(--blush);border-radius:12px;padding:8px 10px;font-size:13px}
+.chip b{display:block;font-size:14px}
+.chip>div{flex:1 1 auto;word-break:break-all}
+.dot{width:36px;height:36px;border-radius:50%;flex:none;border:1px solid rgba(0,0,0,.13);margin-right:10px}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,46px);grid-gap:10px;justify-content:space-between;margin:8px 0}
+.sw{width:46px;height:46px;padding:0;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 -6px 10px rgba(0,0,0,.2)}
+.sw[aria-pressed=true]{border-color:var(--gold);outline:2px solid var(--card);outline-offset:-5px}
+.diag{background:var(--blush);border-radius:12px;padding:10px 14px;font-size:14px;margin-top:10px}
+.diag div{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0}
+.diag span:first-child{flex:none;margin-right:12px}
+.diag span:last-child{flex:1 1 auto;font-weight:600;text-align:right;word-break:break-all}
+#msg{min-height:1.5em;font-size:14px;color:var(--msg);margin:8px 0 0}
+#swc{width:100%;border-radius:10px;cursor:crosshair;margin-top:8px}
+details{font-size:14px;color:var(--muted);margin-top:10px}
+details p{margin:6px 0}
+summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
+#cap,#zoom{position:fixed;top:0;right:0;bottom:0;left:0}
+#cap{z-index:50;background:#fff;color:#333;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+#cap.black{background:#000;color:#000}
+#capVid{width:62vw;max-width:320px;border-radius:14px;transform:scaleX(-1);background:#ddd}
+#capNum{font-size:56px;font-weight:800;color:#e6e6e6;min-height:1.2em}
+#capTxt{max-width:30em;margin:12px auto;font-size:15px}
+.cbar{justify-content:center}
+#zoom{z-index:45;background:#0d0507;display:flex;flex-direction:column;color:#fff;padding-top:var(--top,0px)}
+.zwrap{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:center;justify-content:center;padding:12px}
+#zImg{max-width:100%;max-height:100%;border-radius:8px;cursor:zoom-in}
+#zImg.big{max-width:none;max-height:none;width:200%;cursor:zoom-out}
+.zt{text-align:center;font-size:13px;opacity:.7;margin:4px 0 8px}
+.zbar{justify-content:center;padding-bottom:12px}
+@supports (padding:env(safe-area-inset-bottom)){.zbar{padding-bottom:calc(12px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}}
+footer{color:var(--muted);font-size:13px;max-width:1240px;margin:0 auto}
+input[type=file]{display:none}
+@media (max-width:860px){
+  .panel{display:flex;flex-direction:column}
+  body.lipped #lsSec{order:-1;border-top:0;padding-top:0}
+  body.lipped .panel section:first-child{border-top:1px solid var(--line);padding-top:18px}
+  .stage.has{position:-webkit-sticky;position:sticky;top:0;top:var(--top,0px);z-index:5;margin:0 -16px;padding:8px 16px;border-radius:0 0 16px 16px;box-shadow:0 8px 16px rgba(0,0,0,.12)}
+  .stage.has #cv{max-height:34vh;width:auto;max-width:100%;margin:0 auto}
+  .stage.has .bar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:8px}
+  .stage.has .bar .btn{flex:none;min-height:38px;font-size:14px;padding:0 12px}
+  body.loaded #photoHint{display:none}
+}
+@media (min-width:600px) and (max-width:860px){.stage.has{margin:0 -5vw;padding:8px 5vw}}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){.sw{transition:transform .15s}.sw:hover{transform:scale(1.08)}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>口红上嘴预览</h1>
+  <p>先识别你本来的唇色，再按口红的颜色和覆盖力叠上去，看看大概上嘴是什么样。色彩只作参考。</p>
+</header>
+
+<main class="band">
+ <div class="grid">
+  <div class="stage">
+    <div class="empty" id="empty">
+      <svg viewBox="0 0 200 110" aria-hidden="true"><path d="M10 55 C40 15 70 18 100 35 C130 18 160 15 190 55 C160 60 130 58 100 57 C70 58 40 60 10 55Z" fill="#b54a5c"/><path d="M10 55 C40 60 70 58 100 57 C130 58 160 60 190 55 C160 100 40 100 10 55Z" fill="#9c3347"/><path d="M60 72 C80 80 120 80 140 72" stroke="rgba(255,255,255,.4)" stroke-width="5" fill="none" stroke-linecap="round"/></svg>
+      <div>上传一张光线均匀的正脸照片，<br>或者用摄像头做一次白屏/黑屏双拍。</div>
+      <button class="btn" id="demoBtn" type="button">先用示例图试试</button>
+    </div>
+    <canvas id="cv" hidden></canvas>
+    <div class="bar" id="stageBar" hidden>
+      <button class="btn" id="zoomBtn" type="button">放大查看</button>
+      <button class="btn" id="peek" type="button">按住看原图</button>
+      <button class="btn" id="maskBtn" type="button" aria-pressed="false">显示识别区域</button>
+      <button class="btn" id="corrBtn" type="button" aria-pressed="false">去掉偏色查看</button>
+      <button class="btn" id="diffBtn" type="button" aria-pressed="false" hidden>只看屏幕光图像</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <section class="step">
+      <h2>照片</h2>
+      <div class="row">
+        <button class="btn pri" id="dualBtn" type="button">摄像头双拍</button>
+        <button class="btn" id="shootBtn" type="button">拍照</button>
+        <button class="btn" id="albumBtn" type="button">从相册选</button>
+      </div>
+      <input type="file" id="shootIn" accept="image/*" capture="user">
+      <input type="file" id="albumIn" accept="image/*">
+      <p class="hint" id="photoHint">双拍会让屏幕先全白、再全黑各拍一张，用两张的差算出“只有屏幕光照着”时的颜色，从而估计环境光偏色。拍照和相册只用单张照片做粗略估计。</p>
+      <div class="diag" id="diag" hidden></div>
+      <p id="msg" role="status">正在准备功能…若长时间没有反应，请退出后重新打开。</p>
+    </section>
+
+    <section class="step">
+      <h2>嘴唇</h2>
+      <p class="hint">在照片上拖一个框，把嘴唇圈住（框尽量贴近嘴唇）。识别不全就调灵敏度。</p>
+      <label class="rng">灵敏度<input type="range" id="sens" min="-15" max="15" value="0"><output id="sensO">0</output></label>
+      <div class="row" style="font-size:14px"><span>偏色估计：</span>
+        <button class="btn" type="button" data-cast="none" aria-pressed="true">不校正</button>
+        <button class="btn" type="button" data-cast="auto" aria-pressed="false">自动（粗略）</button>
+        <button class="btn" type="button" data-cast="dual" aria-pressed="false" disabled>双拍测得</button>
+        <button class="btn" type="button" data-cast="pick" aria-pressed="false">点选白色物体</button>
+      </div>
+      <p class="hint" id="castTxt">还没有照片。</p>
+      <div class="chips" id="lipChips"></div>
+    </section>
+
+    <section class="step" id="lsSec">
+      <h2>口红</h2>
+      <div class="pal" id="pal"></div>
+      <p class="hint" style="margin-top:0">以上是常见色系的示例色，不是具体品牌色号的数据。</p>
+      <div class="row">
+        <label class="btn">自定义颜色<input type="color" id="custom" value="#c41e3a" style="width:28px;height:28px;border:0;padding:0;background:none"></label>
+        <button class="btn" id="swBtn" type="button">从试色图取色</button>
+      </div>
+      <input type="file" id="swIn" accept="image/*">
+      <canvas id="swc" hidden></canvas>
+      <p class="hint" id="swHint" hidden>点一下试色图上颜色最均匀的位置（最好是薄涂的手臂试色，别点高光）。</p>
+      <div class="row" id="fin" style="margin-top:12px"></div>
+      <label class="rng">覆盖力<input type="range" id="alpha" min="10" max="100" value="70"><output id="alphaO">70%</output></label>
+      <div class="chips" id="resChips"></div>
+      <div class="bar" id="saveBar" hidden>
+        <button class="btn pri" id="saveOne" type="button">保存效果图</button>
+        <button class="btn pri" id="saveCmp" type="button">保存对比图</button>
+      </div>
+      <details><summary>这个预览是怎么算的</summary>
+        <p>口红颜色先按照片的偏色“放进”同样的光线里，再在 Lab 色彩空间里和你的嘴唇逐像素混合：覆盖力越高，越接近口红本色。</p>
+        <p>嘴唇原本的明暗和唇纹会保留下来。哑光会压掉一部分高光，唇釉会加一点光泽；染唇液和润色唇膏基本只能加深、不能提亮唇色。</p>
+        <p>“预计上嘴色”是在去掉偏色之后，口红颜色和你的唇色按覆盖力混合出来的平均色。</p>
+      </details>
+    </section>
+  </div>
+ </div>
+</main>
+<footer class="band" style="padding-top:0">照片只在你的手机上处理，不会上传。双拍需要允许使用摄像头，在稍暗的环境里、脸靠近屏幕时效果更好。</footer>
+
+<div id="zoom" hidden>
+  <div class="zwrap"><img id="zImg" alt="放大的预览图"></div>
+  <p class="zt">点图片可放大到 2 倍，放大后拖动查看</p>
+  <div class="row zbar">
+    <button class="btn" id="zPeek" type="button">按住看原图</button>
+    <button class="btn pri" id="zX" type="button">关闭</button>
+  </div>
+</div>
+<div id="cap" hidden>
+  <div>
+    <video id="capVid" playsinline muted></video>
+    <div id="capNum"></div>
+    <p id="capTxt"></p>
+    <div class="row cbar" id="capBtns">
+      <button class="btn pri" id="capGo" type="button">开始</button>
+      <button class="btn" id="capX" type="button">取消</button>
+    </div>
+  </div>
+</div>
+<script defer src="./app.js"></script>
+</body>
+</html>
